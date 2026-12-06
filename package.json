@@ -1,7 +1,7 @@
 {
   "name": "dsh-go-colab",
-  "version": "1.0.0",
-  "description": "Manage Google Colab GPU sessions from dsh-go: live compute-unit balance, per-session hardware and status, and one-tap stop-all.",
+  "version": "2.0.0",
+  "description": "Live Google Colab telemetry & session dashboard for dsh-go: balance, burn rate, runway, GPU/VRAM/RAM/process inspection, and safe confirmed stop.",
   "type": "module",
   "main": "lib/index.js",
   "files": [
@@ -12,12 +12,16 @@
     "LICENSE",
     "CHANGELOG.md"
   ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "keywords": [
     "dsh-go",
     "dsh",
     "colab",
     "gpu",
     "compute-units",
+    "telemetry",
     "plugin"
   ],
   "license": "MIT",
