@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="dsh-go-colab logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- rounded app tile -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#334155" stroke-width="6"/>
+
+  <!-- cloud = Colab -->
+  <path d="M196 306
+           a58 58 0 0 1 6-115
+           a84 84 0 0 1 160-18
+           a66 66 0 0 1 10 133
+           z"
+        fill="none" stroke="url(#cloud)" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <!-- bolt = compute units burning -->
+  <path d="M262 190 L214 268 h34 l-12 76 58-90 h-36 z"
+        fill="url(#bolt)" stroke="#0f172a" stroke-width="10" stroke-linejoin="round"/>
+
+  <!-- baseline = terminal strip -->
+  <rect x="140" y="366" width="232" height="14" rx="7" fill="#475569"/>
+  <circle cx="152" cy="373" r="8" fill="#2dd4bf"/>
+</svg>

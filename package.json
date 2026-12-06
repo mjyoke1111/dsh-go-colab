@@ -1,0 +1,63 @@
+{
+  "name": "dsh-go-colab",
+  "version": "1.0.0",
+  "description": "Manage Google Colab GPU sessions from dsh-go: live compute-unit balance, per-session hardware and status, and one-tap stop-all.",
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib/",
+    "cordis.patch.yml",
+    "assets/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "dsh-go",
+    "dsh",
+    "colab",
+    "gpu",
+    "compute-units",
+    "plugin"
+  ],
+  "license": "MIT",
+  "author": "mjyoke1111",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mjyoke1111/dsh-go-colab.git"
+  },
+  "homepage": "https://github.com/mjyoke1111/dsh-go-colab#readme",
+  "bugs": {
+    "url": "https://github.com/mjyoke1111/dsh-go-colab/issues"
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0",
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": { "zh": "Colab 额度", "en": "Colab CU" },
+    "icon": "cloud",
+    "contributes": {
+      "composer.strip": [
+        { "id": "cu", "icon": "coin", "panel": "dash" }
+      ],
+      "composer.tools": [
+        { "id": "open-dash", "label": { "zh": "Colab", "en": "Colab" }, "icon": "cloud", "panel": "dash" }
+      ],
+      "panels": [
+        {
+          "id": "dash",
+          "title": { "zh": "Colab 会话", "en": "Colab sessions" },
+          "icon": "cloud",
+          "placement": ["session.tab", "features"]
+        }
+      ]
+    }
+  }
+}
