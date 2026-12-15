@@ -13,7 +13,10 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:js": "COLAB_DASH_FORCE_JS=1 node --test test/*.test.mjs",
+    "bench": "node scripts/bench.mjs",
+    "build:rust": "cargo build --release --manifest-path rust/colab-dash-fast/Cargo.toml && cp rust/colab-dash-fast/target/release/libcolab_dash_fast.so rust/colab-dash-fast/colab-dash-fast.node"
   },
   "keywords": [
     "dsh-go",

@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 *.log
 .DS_Store
+*.node
+rust/*/target/
+rust/*/*.node
+rust/*/*.so
+rust/*/*.dylib
+rust/*/*.dll

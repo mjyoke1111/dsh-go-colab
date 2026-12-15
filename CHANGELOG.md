@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-15
+
+### Added
+- **Rust N-API accelerator (`rust/colab-dash-fast`)** with transparent pure-JS fallback (`COLAB_DASH_FORCE_JS=1`): zero-copy `Buffer` JSONL history parser (**2.73×** faster), direct multi-file bounded-tail history directory scanner (**2.80×** faster), and Neumaier-compensated `Float64Array` CU burn-rate window statistics (**15.33×** faster on 100k samples).
+- **Bounded JSONL history analytics (`lib/history.js`)**: safe tail reader capping per-file (`512 KiB`), total (`4 MiB`), and line (`1 MiB`) sizes with partial-first-line trimming and 24h Quota summary enrichment.
+- Reproducible benchmark harness (`scripts/bench.mjs`) and Ponytail/Rust parity test suite (`test/ponytail-and-rust.test.mjs`).
+
+### Fixed
+- **Snapshot & probe races (`lib/index.js`)**: added monotonic `snapGeneration` guard so slower background polls cannot overwrite newer forced refreshes, plus `inflightDeep` deduplication and bounded LRU `deepCache` (`max = 64`) with stale TTL eviction.
+- **Resource & CLI safety (`lib/index.js`, `lib/format.js`)**: closed `resolveColabPython` FD in `finally`, tolerated leading CLI notices in `parseProbeJson`, blocked CLI flag injection via strict `ENDPOINT_RE` validation before `colab stop -s`, added full ANSI CSI/OSC/CR stripping, comma-formatted number parsing, and depleted/negative balance clamps.
+- **Python probe hardening (`lib/probe.py`)**: closed `requests.Session` via context manager, capped HTTP JSON body reads at 2 MiB, switched to `df -P -BM` + wrapped-line parsing, guarded empty `/proc/uptime`, and redacted runtime proxy tokens from WebSocket bridge error messages.
+
 ## 2.0.0 — 2026-12-06
 
 ### Added

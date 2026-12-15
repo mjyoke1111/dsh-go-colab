@@ -120,6 +120,38 @@ Colab sessions
 | Deep hardware & process probe | Single read-only command over Colab's `/colab/ssh` WebSocket tunnel (`nvidia-smi`, `free`, `df`, `ps`, `ls`) — tokens stay in transient child env, never written to disk or argv | Yes (never modifies `sessions.json`) |
 | Stop one / Stop all | `colab stop -s <endpoint>` (per listed assignment, max 8) | Yes |
 
+## Rust Native Accelerator (`rust/colab-dash-fast`) & Hardening
+
+`dsh-go-colab` includes an optional, zero-runtime-dependency Rust N-API accelerator (`rust/colab-dash-fast`, compiled with `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`) with a bit-compatible pure-JS fallback (`COLAB_DASH_FORCE_JS=1`):
+
+- **Zero-copy JSONL history aggregator**: Streams raw UTF-8/Buffer logs and reads bounded tails of `~/.config/colab-cli/history/*.jsonl` directly in Rust (`maxFileBytes = 512 KiB`, `maxTotalBytes = 4 MiB`, `maxFiles = 32`, `maxLineBytes = 1 MiB`), skipping oversized `"code"` / `"outputs"` blobs without allocating per-field JS strings.
+- **Neumaier-compensated CU burn-rate window statistics**: Exact floating-point mean, stddev, p50/p95/min/max, trapezoidal CU consumption integration, runway projection, and downsampled sparkline trends over `Float64Array` buffers.
+- **Ponytail reliability & security hardening**:
+  - Monotonic `snapGeneration` race guard preventing slower stale fetches from overwriting newer forced refreshes.
+  - Per-endpoint `inflightDeep` probe deduplication and bounded LRU `deepCache` (`max = 64`) with stale TTL eviction.
+  - Strict `ENDPOINT_RE` validation before `colab stop -s <endpoint>` (blocks CLI flag injection) and `try/finally` FD cleanup in `resolveColabPython`.
+  - Full ANSI CSI/OSC/CR stripping, comma-formatted CLI usage parsing (`2,349.09`), and depleted/negative balance clamps.
+  - `lib/probe.py`: closed `requests.Session` context manager, 2 MiB HTTP response cap, POSIX `df -P -BM` wrapped-line disk parsing, empty `/proc/uptime` guard, and proxy-token redaction on WebSocket SSH errors.
+
+### Reproducible Benchmark (`node scripts/bench.mjs`)
+
+Measured on Linux x86_64 (Node 22, Rust `rustc 1.100.1` release LTO build, median of 9–11 runs):
+
+| Workload | Pure JS (Before) | Rust N-API (After) | Speedup |
+| --- | ---: | ---: | ---: |
+| JSONL buffer aggregation (12,000 events, 5.05 MB) | 22.11 ms | **8.10 ms** | **2.73×** |
+| Multi-file bounded-tail history scan (8 files, ~4 MB cap) | 19.57 ms | **6.98 ms** | **2.80×** |
+| Neumaier burn-rate window stats (100,000 f64 samples) | 30.61 ms | **2.00 ms** | **15.33×** |
+
+Build the optional native addon locally (falls back transparently to pure JS if not built):
+
+```bash
+npm run build:rust
+npm test        # runs with Rust N-API when built
+npm run test:js # verifies pure-JS fallback parity
+npm run bench   # reproduces the benchmark table above
+```
+
 ## Development & testing
 
 ```bash

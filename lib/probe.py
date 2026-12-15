@@ -68,7 +68,7 @@ _REMOTE_PROBE_SCRIPT = (
     "echo ==MEM==;"
     "free -m 2>/dev/null || true;"
     "echo ==DISK==;"
-    "df -BM /content 2>/dev/null || df -BM / 2>/dev/null || true;"
+    "df -P -BM /content 2>/dev/null || df -P -BM / 2>/dev/null || true;"
     "echo ==GPU==;"
     "nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,"
     "temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits "
@@ -196,24 +196,34 @@ def _probe_runtime_http(url: str, token: str) -> dict[str, Any]:
         "X-Colab-Client-Agent": "colab-cli",
         "Accept": "application/json",
     }
-    sess = requests.Session()
+    max_http_bytes = 2 * 1024 * 1024
 
-    def fetch(path: str) -> Optional[Any]:
+    def fetch(sess: "requests.Session", path: str) -> Optional[Any]:
         try:
-            r = sess.get(f"{base}{path}", headers=hdr, timeout=5.5)
-            if r.status_code == 200:
-                return r.json()
+            with sess.get(f"{base}{path}", headers=hdr, timeout=5.5, stream=True) as r:
+                if r.status_code != 200:
+                    return None
+                chunks = []
+                total = 0
+                for chunk in r.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_http_bytes:
+                        return None
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks).decode("utf-8", errors="replace"))
         except Exception:
             return None
-        return None
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        f_status = pool.submit(fetch, "/api/status")
-        f_kernels = pool.submit(fetch, "/api/kernels")
-        f_content = pool.submit(fetch, "/api/contents/content?content=1")
-        st = f_status.result()
-        kernels = f_kernels.result()
-        content = f_content.result()
+    with requests.Session() as sess:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            f_status = pool.submit(fetch, sess, "/api/status")
+            f_kernels = pool.submit(fetch, sess, "/api/kernels")
+            f_content = pool.submit(fetch, sess, "/api/contents/content?content=1")
+            st = f_status.result()
+            kernels = f_kernels.result()
+            content = f_content.result()
 
     now = time.time()
     if isinstance(st, dict):
@@ -401,9 +411,11 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
     cores = int(_parse_num(host_lines[1]) or 0) if len(host_lines) > 1 else 0
     uptime_sec = None
     if len(host_lines) > 2:
-        u = _parse_num(host_lines[2].split()[0])
-        if u is not None:
-            uptime_sec = int(u)
+        up_parts = host_lines[2].split()
+        if up_parts:
+            u = _parse_num(up_parts[0])
+            if u is not None:
+                uptime_sec = int(u)
     load1 = load5 = load15 = None
     if len(host_lines) > 3:
         lp = host_lines[3].split()
@@ -424,9 +436,10 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
 
     # DISK
     disk_used = disk_total = None
-    disk_lines = sections.get("DISK", [])
+    disk_lines = [ln.strip() for ln in sections.get("DISK", []) if ln.strip()]
     if len(disk_lines) >= 2:
-        parts = disk_lines[1].split()
+        merged = " ".join(disk_lines[1:])
+        parts = merged.split()
         if len(parts) >= 4:
             disk_total = _parse_num(parts[1].rstrip("M"))
             disk_used = _parse_num(parts[2].rstrip("M"))
@@ -585,7 +598,8 @@ def _run_bridge() -> int:
             timeout=10,
         )
     except Exception as exc:
-        sys.stderr.write(f"WebSocket SSH bridge failed: {exc}\n")
+        safe_msg = str(exc).replace(token, "[REDACTED]") if token else str(exc)
+        sys.stderr.write(f"WebSocket SSH bridge failed: {safe_msg}\n")
         return 1
 
     stdin_fd = sys.stdin.buffer.fileno()

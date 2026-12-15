@@ -1,0 +1,22 @@
+[package]
+name = "colab-dash-fast"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Native Rust N-API accelerator for dsh-go-colab JSONL history parsing, CLI output parsing, and exact CU burn-rate window statistics."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+napi = { version = "2", default-features = false, features = ["napi8"] }
+napi-derive = "2"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
