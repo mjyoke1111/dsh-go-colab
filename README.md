@@ -10,9 +10,10 @@
 </p>
 
 <p align="center">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-2dd4bf">
-  <img alt="version" src="https://img.shields.io/badge/version-2.0.0-38bdf8">
-  <img alt="deps" src="https://img.shields.io/badge/dependencies-none-475569">
+  <a href="https://github.com/mjyoke1111/dsh-go-colab/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/dsh-go-colab/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads"></a>
+  <a href="https://github.com/mjyoke1111/dsh-go-colab/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/dsh-go-colab?style=for-the-badge&color=F6B13E&label=Release" alt="Latest Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mjyoke1111/dsh-go-colab?style=for-the-badge&color=A78BFA&label=License" alt="License: MIT"></a>
+  <img alt="deps" src="https://img.shields.io/badge/dependencies-none-475569?style=for-the-badge">
   <a href="https://github.com/mjyoke1111/dsh-go-colab/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/dsh-go-colab?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars"></a>
   <a href="https://github.com/mjyoke1111/dsh-go-colab/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/dsh-go-colab?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
   <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
@@ -172,6 +173,12 @@ node "$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs" . --load
 - Runtime proxy tokens are never serialized into views, logs, disk, or process command lines.
 
 
+## Multi-Account & DSH `0.3.x` / DSH Go `2.0`
+
+- **Zero-config single account:** Works out of the box with standard `google-colab-cli` credentials.
+- **Optional multi-account pool:** If `~/.config/colab-accounts/accounts.json` (or `$COLAB_ACCOUNTS_FILE`) is present, `dsh-go-colab` aggregates balance, burn rate, slot usage (`N × 5` slots), and routes stop commands per account automatically.
+- **Custom SSH keys:** Deep Probe automatically discovers Ed25519/ECDSA keys in `~/.ssh/` (or `$COLAB_SSH_IDENTITY`).
+
 ## Support
 
 <p align="center">
@@ -182,12 +189,7 @@ node "$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs" . --load
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
   </a>
 </p>
+
 ## License
 
 MIT © Silo
-
-## Multi-Account & DSH `0.3.x` / DSH Go `2.0`
-
-- **Zero-config single account:** Works out of the box with standard `google-colab-cli` credentials.
-- **Optional multi-account pool:** If `~/.config/colab-accounts/accounts.json` (or `$COLAB_ACCOUNTS_FILE`) is present, `dsh-go-colab` aggregates balance, burn rate, slot usage (`N × 5` slots), and routes stop commands per account automatically.
-- **Custom SSH keys:** Deep Probe automatically discovers Ed25519/ECDSA keys in `~/.ssh/` (or `$COLAB_SSH_IDENTITY`).
