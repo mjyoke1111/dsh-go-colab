@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-colab",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Live Google Colab telemetry & session dashboard for dsh-go: balance, burn rate, runway, GPU/VRAM/RAM/process inspection, and safe confirmed stop.",
   "type": "module",
   "main": "lib/index.js",
@@ -38,7 +38,7 @@
     "url": "https://github.com/mjyoke1111/dsh-go-colab/issues"
   },
   "engines": {
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0",
+    "dsh": ">=0.2.1-rc.2 <0.4.0-0",
     "node": ">=20"
   },
   "dsh": {
@@ -48,21 +48,44 @@
   },
   "dshGo": {
     "v": 1,
-    "title": { "zh": "Colab 额度", "en": "Colab CU" },
+    "title": {
+      "zh": "Colab 额度",
+      "en": "Colab CU"
+    },
     "icon": "cloud",
     "contributes": {
       "composer.strip": [
-        { "id": "cu", "icon": "coin", "panel": "dash" }
+        {
+          "id": "cu",
+          "icon": "coin",
+          "panel": "dash"
+        }
       ],
       "composer.tools": [
-        { "id": "open-dash", "label": { "zh": "Colab", "en": "Colab" }, "icon": "cloud", "panel": "dash" }
+        {
+          "id": "open-dash",
+          "label": {
+            "zh": "Colab",
+            "en": "Colab"
+          },
+          "icon": "cloud",
+          "panel": "dash"
+        }
       ],
       "panels": [
         {
           "id": "dash",
-          "title": { "zh": "Colab 会话", "en": "Colab sessions" },
+          "title": {
+            "zh": "Colab 会话",
+            "en": "Colab sessions"
+          },
           "icon": "cloud",
-          "placement": ["session.tab", "features"]
+          "placement": [
+            "chat.panel",
+            "session.tab",
+            "features",
+            "plugin"
+          ]
         }
       ]
     }

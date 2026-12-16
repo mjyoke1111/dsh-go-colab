@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 — 2026-12-16
+
+### Added
+- **Generic multi-account pool support (`lib/probe.py`, `lib/format.js`, `lib/index.js`)**: optionally reads `~/.config/colab-accounts/accounts.json` (or `$COLAB_ACCOUNTS_FILE`) to aggregate balances, hourly burn rates, slot capacity (`used/5` per account, e.g., `4/10` across two accounts), eligible GPUs/TPUs, per-account summaries, and `@account`-targeted stops — while falling back seamlessly to standard single-account `google-colab-cli`.
+- **Actionable runtime UX (`lib/format.js`, `lib/view.js`)**: surfaces the active workload or workspace folder in each session row title, adds an idle GPU/TPU burn alert banner, adds an `Accounts & slots` collapsible breakdown, and expands DSH Go panel placement to `["chat.panel", "session.tab", "features", "plugin"]`.
+
+### Fixed
+- **Generic SSH key discovery (`lib/probe.py`)**: `_find_ssh_identity()` now resolves the real home directory (`_base_home()` when an agent wrapper overrides `HOME`) and auto-discovers non-default Ed25519/ECDSA keys (e.g., `~/.ssh/<custom_key>` + `.pub`) instead of failing when `~/.ssh/id_ed25519` is absent.
+- **DSH `0.3.x` / DSH Go `2.0` compatibility**: updated `engines.dsh` to `>=0.2.1-rc.2 <0.4.0-0`.
+
 ## 2.1.0 — 2026-12-15
 
 ### Added

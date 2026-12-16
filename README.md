@@ -95,8 +95,8 @@ Colab sessions
 
   [ Sessions ]  [ Quota ]
   Active runtimes · tap to inspect
-   ⚡ L4 · Standard     BUSY · GPU 14% · 18.7/22G · up 28m · asia-southeast1 · shobdo_v03_sense/   ● local
-   ⚡ T4 · Standard     BUSY · up 15m · asia-southeast1 · shobdo_v03_voice/                          VPS
+   ⚡ L4 · Standard     BUSY · GPU 14% · 18.7/22G · up 28m · asia-southeast1 · ml_workspace/   ● local
+   ⚡ T4 · Standard     BUSY · up 15m · asia-southeast1 · speech_train/                          VPS
    🖥 CPU · High-RAM    BUSY · asia-east1 · android-sdk/, tools/                                     VPS
 
   ┌─ L4 · Standard ──────────────────────────────────────────────────────────┐
@@ -185,3 +185,9 @@ node "$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs" . --load
 ## License
 
 MIT © Silo
+
+## Multi-Account & DSH `0.3.x` / DSH Go `2.0`
+
+- **Zero-config single account:** Works out of the box with standard `google-colab-cli` credentials.
+- **Optional multi-account pool:** If `~/.config/colab-accounts/accounts.json` (or `$COLAB_ACCOUNTS_FILE`) is present, `dsh-go-colab` aggregates balance, burn rate, slot usage (`N × 5` slots), and routes stop commands per account automatically.
+- **Custom SSH keys:** Deep Probe automatically discovers Ed25519/ECDSA keys in `~/.ssh/` (or `$COLAB_SSH_IDENTITY`).

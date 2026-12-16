@@ -2,7 +2,9 @@
 """Read-only telemetry helper for dsh-go-colab.
 
 Uses the authenticated `google-colab-cli` installation already present on the
-host (never stores or emits credentials/tokens).
+host (never stores or emits credentials/tokens). Supports both single-account
+`colab_cli` configs and optional multi-account manifests at
+`~/.config/colab-accounts/accounts.json` (or `$COLAB_ACCOUNTS_FILE`).
 
 Modes:
   probe.py snapshot
@@ -32,6 +34,7 @@ import os
 import re
 import shlex
 import shutil
+import site
 import subprocess
 import sys
 import threading
@@ -78,6 +81,8 @@ _REMOTE_PROBE_SCRIPT = (
     "echo ==FILES==;"
     "ls -lA --block-size=1 --time-style=+%Y-%m-%dT%H:%M:%SZ /content 2>/dev/null | head -n 30 || true"
 )
+
+_NON_KEY_NAMES = frozenset({"config", "known_hosts", "authorized_keys", "authorized_keys2", "environment"})
 
 
 def _strip_xssi(text: str) -> str:
@@ -137,7 +142,204 @@ def _shape_label(shape: Any) -> str:
     return "Standard"
 
 
+def _base_home() -> Path:
+    """Resolve the user's real home even when an agent wrapper overrides HOME."""
+    home = os.environ.get("HOME", "")
+    if "/.dsh/agy-accounts/" in home:
+        return Path(home.split("/.dsh/agy-accounts/", 1)[0])
+    return Path.home()
+
+
+def _ensure_user_site() -> None:
+    user_site = (
+        _base_home()
+        / ".local"
+        / "lib"
+        / f"python{sys.version_info.major}.{sys.version_info.minor}"
+        / "site-packages"
+    )
+    if user_site.is_dir() and str(user_site) not in sys.path:
+        site.addsitedir(str(user_site))
+
+
+def _load_configured_accounts() -> list[tuple[str, dict[str, Any]]]:
+    explicit = os.environ.get("COLAB_ACCOUNTS_FILE")
+    manifest_path = (
+        Path(os.path.expanduser(explicit))
+        if explicit
+        else (_base_home() / ".config" / "colab-accounts" / "accounts.json")
+    )
+    if not manifest_path.is_file():
+        return []
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        accounts = data.get("accounts") or {}
+        if not isinstance(accounts, dict):
+            return []
+        default_id = data.get("default")
+        items = list(accounts.items())
+        items.sort(key=lambda kv: (0 if kv[0] == default_id else 1, kv[0]))
+        return [(str(k), v) for k, v in items if isinstance(v, dict) and v.get("xdgDataHome")]
+    except Exception:
+        return []
+
+
+def _read_response_text_capped(resp, max_bytes: int = 2 * 1024 * 1024) -> str:
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in resp.iter_content(chunk_size=65536):
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError("Response exceeded 2 MiB limit")
+        chunks.append(chunk)
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+
+def _fetch_single_via_keyring(acc_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+    import requests
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from keyrings.alt.file import PlaintextKeyring
+    from colab_cli.auth import KEYRING_SERVICE_NAME, KEYRING_USERNAME, PUBLIC_SCOPES
+    from colab_cli.state import StateStore
+
+    class _FileKeyring(PlaintextKeyring):
+        def __init__(self, path: str):
+            super().__init__()
+            self._p = path
+
+        @property
+        def file_path(self) -> str:
+            return self._p
+
+    kpath = os.path.join(str(meta["xdgDataHome"]), "python_keyring", "keyring_pass.cfg")
+    email = str(meta.get("email") or "")
+    raw = _FileKeyring(kpath).get_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME)
+    if not raw:
+        return {
+            "id": acc_id,
+            "email": email,
+            "ok": False,
+            "error": "missing token",
+            "ccu": {},
+            "assignments": [],
+            "local_by_ep": {},
+        }
+
+    creds = Credentials.from_authorized_user_info(json.loads(raw), PUBLIC_SCOPES)
+    if not creds.valid and creds.refresh_token:
+        creds.refresh(Request())
+
+    headers = {
+        "Authorization": f"Bearer {creds.token}",
+        "Accept": "application/json",
+        "X-Colab-Client-Agent": "colab-cli",
+    }
+    params = {"authuser": "0"}
+    domain = "https://colab.research.google.com"
+
+    with requests.Session() as sess:
+        def get_json(path: str) -> dict[str, Any]:
+            with sess.get(f"{domain}{path}", params=params, headers=headers, timeout=12, stream=True) as resp:
+                resp.raise_for_status()
+                body = _strip_xssi(_read_response_text_capped(resp)).strip()
+                return json.loads(body) if body else {}
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f_ccu = pool.submit(get_json, "/tun/m/ccu-info")
+            f_asg = pool.submit(get_json, "/tun/m/assignments")
+            ccu = f_ccu.result()
+            asg_raw = f_asg.result()
+
+    local_by_ep: dict[str, Any] = {}
+    sfile = meta.get("sessionsFile")
+    if sfile and os.path.isfile(str(sfile)):
+        try:
+            local_sessions = StateStore(str(sfile)).list()
+            local_by_ep = {s.endpoint: s for s in local_sessions.values() if getattr(s, "endpoint", None)}
+        except Exception:
+            local_by_ep = {}
+
+    assignments = asg_raw.get("assignments") or []
+    for a in assignments:
+        a["_account"] = acc_id
+        a["_accountEmail"] = email
+
+    return {
+        "id": acc_id,
+        "email": email,
+        "ok": ccu.get("currentBalance") is not None,
+        "ccu": ccu,
+        "assignments": assignments,
+        "local_by_ep": local_by_ep,
+    }
+
+
 def _fetch_account_and_assignments():
+    _ensure_user_site()
+    configured = _load_configured_accounts()
+    if configured:
+        results: list[dict[str, Any]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(configured))) as pool:
+            futs = [pool.submit(_fetch_single_via_keyring, acc_id, meta) for acc_id, meta in configured]
+            for (acc_id, meta), fut in zip(configured, futs):
+                try:
+                    results.append(fut.result())
+                except Exception as exc:
+                    results.append({
+                        "id": acc_id,
+                        "email": str(meta.get("email") or ""),
+                        "ok": False,
+                        "error": str(exc),
+                        "ccu": {},
+                        "assignments": [],
+                        "local_by_ep": {},
+                    })
+
+        ok_rows = [r for r in results if r.get("ok")]
+        if ok_rows:
+            total_bal = sum(float(r["ccu"].get("currentBalance") or 0.0) for r in ok_rows)
+            total_rate = sum(float(r["ccu"].get("consumptionRateHourly") or 0.0) for r in ok_rows)
+            total_asg = sum(int(r["ccu"].get("assignmentsCount", len(r["assignments"])) or 0) for r in ok_rows)
+            gpu_union: list[str] = []
+            tpu_union: list[str] = []
+            all_assignments: list[dict[str, Any]] = []
+            merged_local: dict[str, Any] = {}
+            acct_summaries: list[dict[str, Any]] = []
+
+            for r in results:
+                ccu = r.get("ccu") or {}
+                for g in (ccu.get("eligibleGpus") or []):
+                    if g not in gpu_union:
+                        gpu_union.append(g)
+                for t in (ccu.get("eligibleTpus") or []):
+                    if t not in tpu_union:
+                        tpu_union.append(t)
+                all_assignments.extend(r.get("assignments") or [])
+                merged_local.update(r.get("local_by_ep") or {})
+                acct_summaries.append({
+                    "id": r["id"],
+                    "email": r["email"],
+                    "ok": bool(r.get("ok")),
+                    "balance": ccu.get("currentBalance"),
+                    "rate": ccu.get("consumptionRateHourly"),
+                    "assignments": ccu.get("assignmentsCount", len(r.get("assignments") or [])),
+                    "eligibleGpus": ccu.get("eligibleGpus") or [],
+                    "eligibleTpus": ccu.get("eligibleTpus") or [],
+                })
+
+            merged_ccu = {
+                "currentBalance": total_bal,
+                "consumptionRateHourly": round(total_rate, 4),
+                "assignmentsCount": total_asg,
+                "eligibleGpus": gpu_union,
+                "eligibleTpus": tpu_union,
+                "_accounts": acct_summaries,
+            }
+            return merged_ccu, all_assignments, merged_local
+
     from colab_cli.common import state
 
     client = state.client
@@ -149,12 +351,12 @@ def _fetch_account_and_assignments():
     domain = client.colab_domain.rstrip("/")
 
     def get_json(path: str) -> dict[str, Any]:
-        resp = client.session.get(
-            f"{domain}{path}", params=params, headers=headers, timeout=12
-        )
-        resp.raise_for_status()
-        body = _strip_xssi(resp.text).strip()
-        return json.loads(body) if body else {}
+        with client.session.get(
+            f"{domain}{path}", params=params, headers=headers, timeout=12, stream=True
+        ) as resp:
+            resp.raise_for_status()
+            body = _strip_xssi(_read_response_text_capped(resp)).strip()
+            return json.loads(body) if body else {}
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_ccu = pool.submit(get_json, "/tun/m/ccu-info")
@@ -196,23 +398,13 @@ def _probe_runtime_http(url: str, token: str) -> dict[str, Any]:
         "X-Colab-Client-Agent": "colab-cli",
         "Accept": "application/json",
     }
-    max_http_bytes = 2 * 1024 * 1024
 
     def fetch(sess: "requests.Session", path: str) -> Optional[Any]:
         try:
             with sess.get(f"{base}{path}", headers=hdr, timeout=5.5, stream=True) as r:
                 if r.status_code != 200:
                     return None
-                chunks = []
-                total = 0
-                for chunk in r.iter_content(chunk_size=65536):
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > max_http_bytes:
-                        return None
-                    chunks.append(chunk)
-                return json.loads(b"".join(chunks).decode("utf-8", errors="replace"))
+                return json.loads(_read_response_text_capped(r))
         except Exception:
             return None
 
@@ -272,7 +464,6 @@ def _probe_runtime_http(url: str, token: str) -> dict[str, Any]:
                     "modified": item.get("last_modified"),
                 }
             )
-        # Prioritize non-hidden entries, most recently modified first.
         entries.sort(
             key=lambda e: (
                 e["name"].startswith("."),
@@ -306,6 +497,8 @@ def _build_session_record(asg: dict[str, Any], local_by_ep: dict[str, Any], http
         "endpoint": ep,
         "name": local_name,
         "origin": "local" if local_name else "remote",
+        "account": asg.get("_account"),
+        "accountEmail": asg.get("_accountEmail"),
         "hardware": _hardware_label(asg.get("accelerator")),
         "shape": _shape_label(asg.get("machineShape")),
         "variant": _variant_label(asg.get("variant")),
@@ -327,38 +520,88 @@ def _build_session_record(asg: dict[str, Any], local_by_ep: dict[str, Any], http
     }
 
 
-def _find_ssh_identity() -> tuple[Optional[str], Optional[str], Optional[str]]:
+def _is_supported_pubkey(text: str) -> bool:
+    return text.startswith("ssh-ed25519 ") or text.startswith("ecdsa-sha2-")
+
+
+def _pubkey_for_private(priv: Path) -> Optional[str]:
+    if not priv.is_file():
+        return None
+    pub = Path(f"{priv}.pub")
+    if pub.is_file():
+        try:
+            text = pub.read_text(encoding="utf-8").strip()
+            if _is_supported_pubkey(text):
+                return text
+        except Exception:
+            pass
+    try:
+        if priv.stat().st_size > 32768:
+            return None
+        res = subprocess.run(
+            ["ssh-keygen", "-y", "-f", str(priv)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            stdin=subprocess.DEVNULL,
+        )
+        text = res.stdout.strip()
+        if res.returncode == 0 and _is_supported_pubkey(text):
+            return text
+    except Exception:
+        return None
+    return None
+
+
+def _find_ssh_identity(ssh_dir: Optional[Path] = None) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Return (priv_path, pubkey_text, error_reason)."""
     explicit = os.environ.get("COLAB_SSH_IDENTITY")
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(os.path.expanduser(explicit)))
-    ssh_dir = Path.home() / ".ssh"
-    candidates.extend([ssh_dir / "id_ed25519", ssh_dir / "id_ecdsa"])
 
+    base_ssh = ssh_dir if ssh_dir is not None else (_base_home() / ".ssh")
+    candidates.extend([base_ssh / "id_ed25519", base_ssh / "id_ecdsa"])
+
+    seen: set[Path] = set()
+    ordered: list[Path] = []
     for cand in candidates:
         priv = cand.with_suffix("") if cand.suffix == ".pub" else cand
-        pub = Path(f"{priv}.pub")
-        if priv.exists() and pub.exists():
-            try:
-                text = pub.read_text(encoding="utf-8").strip()
-                if text and not text.startswith("ssh-rsa"):
-                    return str(priv), text, None
-            except Exception:
-                continue
-        elif priv.exists():
-            try:
-                res = subprocess.run(
-                    ["ssh-keygen", "-y", "-f", str(priv)],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                text = res.stdout.strip()
-                if res.returncode == 0 and text and not text.startswith("ssh-rsa"):
-                    return str(priv), text, None
-            except Exception:
-                continue
+        if priv not in seen:
+            seen.add(priv)
+            ordered.append(priv)
+
+    # Scan custom-named keys in ~/.ssh (prefer private keys with a matching .pub file).
+    if base_ssh.is_dir():
+        extra_with_pub: list[Path] = []
+        extra_no_pub: list[Path] = []
+        try:
+            for entry in sorted(base_ssh.iterdir(), key=lambda p: p.name):
+                name = entry.name
+                if (
+                    not entry.is_file()
+                    or name.startswith(".")
+                    or name in _NON_KEY_NAMES
+                    or name.startswith("known_hosts")
+                    or name.endswith((".pub", ".old", ".bak"))
+                ):
+                    continue
+                if entry in seen:
+                    continue
+                seen.add(entry)
+                if Path(f"{entry}.pub").is_file():
+                    extra_with_pub.append(entry)
+                else:
+                    extra_no_pub.append(entry)
+        except OSError:
+            pass
+        ordered.extend(extra_with_pub)
+        ordered.extend(extra_no_pub)
+
+    for priv in ordered:
+        text = _pubkey_for_private(priv)
+        if text:
+            return str(priv), text, None
 
     return None, None, "No Ed25519/ECDSA SSH key in ~/.ssh (run ssh-keygen -t ed25519)"
 
@@ -375,10 +618,8 @@ def _parse_num(val: str) -> Optional[float]:
 
 def _clean_cmd(cmd: str) -> str:
     s = " ".join(cmd.strip().split())
-    # Strip verbose common interpreter prefixes while preserving script/module.
     s = re.sub(r"^/usr/bin/python3(?:\.\d+)?\s+", "python3 ", s)
     s = re.sub(r"^/usr/lib/jvm/[^/\s]+/bin/java\s+", "java ", s)
-    # Collapse long lists of parquet/file paths after first item.
     parts = s.split(" ")
     if len(parts) > 10:
         s = " ".join(parts[:8]) + f" … (+{len(parts) - 8} args)"
@@ -405,7 +646,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
         elif cur:
             sections[cur].append(line)
 
-    # HOST
     host_lines = sections.get("HOST", [])
     hostname = host_lines[0].strip() if len(host_lines) > 0 else ""
     cores = int(_parse_num(host_lines[1]) or 0) if len(host_lines) > 1 else 0
@@ -424,7 +664,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
             load5 = _parse_num(lp[1])
             load15 = _parse_num(lp[2])
 
-    # MEM
     ram_used = ram_total = None
     for line in sections.get("MEM", []):
         if line.startswith("Mem:"):
@@ -434,7 +673,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
                 ram_used = _parse_num(parts[2])
             break
 
-    # DISK
     disk_used = disk_total = None
     disk_lines = [ln.strip() for ln in sections.get("DISK", []) if ln.strip()]
     if len(disk_lines) >= 2:
@@ -444,7 +682,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
             disk_total = _parse_num(parts[1].rstrip("M"))
             disk_used = _parse_num(parts[2].rstrip("M"))
 
-    # GPU
     gpus = []
     for line in sections.get("GPU", []):
         if not line.strip() or "failed" in line.lower():
@@ -463,7 +700,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
                 }
             )
 
-    # PS
     interesting = []
     fallback_procs = []
     for line in sections.get("PS", [])[1:]:
@@ -485,7 +721,6 @@ def _parse_ssh_output(stdout: str) -> dict[str, Any]:
             interesting.append(row)
     processes = (interesting[:8] if interesting else fallback_procs[:5])
 
-    # FILES (/content)
     files = []
     for line in sections.get("FILES", []):
         if line.startswith("total ") or not line.strip():
@@ -569,6 +804,7 @@ def _probe_runtime_ssh(url: str, token: str) -> dict[str, Any]:
 
 
 def _run_bridge() -> int:
+    _ensure_user_site()
     import websocket
 
     url = os.environ.get("COLAB_BRIDGE_URL", "")
@@ -667,6 +903,7 @@ def cmd_snapshot() -> dict[str, Any]:
         "assignments": ccu.get("assignmentsCount", len(sessions)),
         "eligibleGpus": ccu.get("eligibleGpus") or [],
         "eligibleTpus": ccu.get("eligibleTpus") or [],
+        "accounts": ccu.get("_accounts") or [],
         "sessions": sessions,
         "updated": datetime.now(timezone.utc).isoformat(),
     }
@@ -705,6 +942,7 @@ def cmd_inspect(target: str) -> dict[str, Any]:
         "assignments": ccu.get("assignmentsCount", len(assignments)),
         "eligibleGpus": ccu.get("eligibleGpus") or [],
         "eligibleTpus": ccu.get("eligibleTpus") or [],
+        "accounts": ccu.get("_accounts") or [],
         "probes": probes,
         "updated": datetime.now(timezone.utc).isoformat(),
     }
@@ -713,7 +951,6 @@ def cmd_inspect(target: str) -> dict[str, Any]:
 def main(argv: list[str]) -> int:
     if argv and argv[0] == "--bridge":
         return _run_bridge()
-    # Never block on interactive OAuth prompts inside non-interactive host probes.
     try:
         sys.stdin = open(os.devnull, "r")
     except Exception:
