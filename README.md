@@ -13,6 +13,9 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2dd4bf">
   <img alt="version" src="https://img.shields.io/badge/version-2.0.0-38bdf8">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-none-475569">
+  <a href="https://github.com/mjyoke1111/dsh-go-colab/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/dsh-go-colab?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars"></a>
+  <a href="https://github.com/mjyoke1111/dsh-go-colab/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/dsh-go-colab?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
 ---
@@ -168,6 +171,17 @@ node "$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs" . --load
 - Zero telemetry, zero third-party services, zero stored credentials.
 - Runtime proxy tokens are never serialized into views, logs, disk, or process command lines.
 
+
+## Support
+
+<p align="center">
+  If <strong>dsh-go-colab</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/mjyoke1111" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
+</p>
 ## License
 
 MIT © Silo
