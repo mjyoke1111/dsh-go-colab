@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mjyoke1111/dsh-go-colab/releases"><img src="docs/badge-total-downloads.svg" alt="Total Downloads"></a>
+  <a href="https://github.com/mjyoke1111/dsh-go-colab/releases"><img src="https://badge-service.mjyoke1111.workers.dev/mjyoke1111/dsh-go-colab.svg" alt="Total Downloads"></a>
   <a href="https://github.com/mjyoke1111/dsh-go-colab/releases/latest"><img src="docs/badge-release.svg" alt="Latest Release"></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: MIT"></a>
   <img alt="deps" src="docs/badge-dependencies.svg">
