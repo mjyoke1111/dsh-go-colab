@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: badges
-  cancel-in-progress: true
+  group: main-writes
+  cancel-in-progress: false
 
 jobs:
   badges:
